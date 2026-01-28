@@ -1,0 +1,964 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>AIルーレット早口バトル - 全部入り</title>
+  <style>
+    :root{
+      --pink:#ff4f8b;
+      --bg:#ffe6f0;
+      --card:#fff;
+      --ink:#222;
+      --muted:#666;
+      --shadow: 0 10px 26px rgba(0,0,0,.10);
+    }
+    body{
+      font-family: system-ui, -apple-system, "Hiragino Kaku Gothic ProN", "Noto Sans JP", sans-serif;
+      text-align:center;
+      background:var(--bg);
+      padding:20px;
+      color:var(--ink);
+    }
+    h1{ color:var(--pink); margin: 8px 0 14px; }
+    .wrap{ max-width: 980px; margin: 0 auto; }
+    .card{
+      background:var(--card);
+      border-radius:18px;
+      padding:14px 14px 16px;
+      box-shadow: var(--shadow);
+      margin: 12px auto;
+    }
+    .row{
+      display:flex;
+      gap:10px;
+      justify-content:center;
+      flex-wrap:wrap;
+      align-items:center;
+    }
+    button{
+      font-size:16px;
+      padding:12px 14px;
+      border-radius:14px;
+      border:none;
+      background:var(--pink);
+      color:#fff;
+      cursor:pointer;
+      box-shadow: 0 6px 16px rgba(255,79,139,.25);
+    }
+    button.secondary{
+      background:#fff;
+      color:var(--pink);
+      border: 2px solid rgba(255,79,139,.35);
+      box-shadow:none;
+    }
+    button:disabled{ opacity:.5; cursor:not-allowed; }
+    select,input[type="number"],input[type="text"]{
+      font-size:16px;
+      padding:8px 10px;
+      border-radius:12px;
+      border:1px solid rgba(255,79,139,.35);
+      background:#fff;
+      outline:none;
+    }
+    input[type="text"]{ width:min(440px, 92vw); }
+    .label{ font-size:13px; color:var(--muted); }
+    #word{
+      font-size:28px;
+      font-weight:900;
+      line-height:1.35;
+      margin: 12px auto 8px;
+      max-width: 900px;
+    }
+    #sub{ color:var(--muted); margin: 0 0 8px; }
+    #timer{
+      font-size:18px;
+      font-weight:900;
+      color:var(--pink);
+    }
+    #result{
+      font-size:22px;
+      font-weight:900;
+      min-height: 30px;
+      margin-top: 8px;
+    }
+
+    /* Roulette */
+    .rouletteWrap{
+      display:flex;
+      justify-content:center;
+      align-items:center;
+      gap:14px;
+      flex-wrap:wrap;
+    }
+    .roulette{
+      position:relative;
+      width: 290px;
+      height: 84px;
+      border-radius:16px;
+      overflow:hidden;
+      background: linear-gradient(180deg, rgba(255,79,139,.10), rgba(255,79,139,.04));
+      border: 1px solid rgba(255,79,139,.22);
+    }
+    .strip{
+      position:absolute;
+      top:0; left:0;
+      display:flex;
+      height:100%;
+      will-change: transform;
+    }
+    .tile{
+      min-width: 290px;
+      height: 84px;
+      display:flex;
+      align-items:center;
+      justify-content:center;
+      padding: 0 14px;
+      font-weight:800;
+      font-size:16px;
+      color:#222;
+    }
+    .pointer{
+      width:0;
+      height:0;
+      border-left:10px solid transparent;
+      border-right:10px solid transparent;
+      border-top:18px solid var(--pink);
+      margin: 0 auto -6px;
+    }
+
+    /* Panels */
+    .grid{
+      display:grid;
+      grid-template-columns: 1fr;
+      gap:12px;
+    }
+    @media(min-width: 900px){
+      .grid{ grid-template-columns: 1.2fr .8fr; }
+    }
+
+    .stat{
+      display:flex;
+      justify-content:space-between;
+      gap:10px;
+      flex-wrap:wrap;
+      font-weight:800;
+    }
+    .stat span{ color:var(--pink); }
+    .small{ font-size:12px; color:var(--muted); line-height: 1.4; }
+    .divider{ height:1px; background: rgba(0,0,0,.06); margin: 10px 0; }
+
+    table{
+      width:100%;
+      border-collapse:collapse;
+      font-size:14px;
+    }
+    th,td{
+      padding:8px 6px;
+      border-bottom:1px solid rgba(0,0,0,.06);
+      text-align:left;
+    }
+    th{ color:var(--muted); font-weight:900; }
+    .pill{
+      display:inline-block;
+      padding: 4px 10px;
+      border-radius:999px;
+      font-weight:800;
+      background: rgba(255,79,139,.12);
+      color: var(--pink);
+    }
+    .warn{
+      background: rgba(255,166,0,.14);
+      color: #b06a00;
+    }
+  </style>
+</head>
+<body>
+<div class="wrap">
+  <h1>🎯 AIルーレット早口バトル（全部入り）</h1>
+
+  <div class="grid">
+    <!-- LEFT: GAME -->
+    <div class="card">
+      <div class="row">
+        <div>
+          <div class="label">モード</div>
+          <select id="mode">
+            <option value="solo" selected>ソロ</option>
+            <option value="vs">2人対戦</option>
+          </select>
+        </div>
+        <div>
+          <div class="label">判定レベル</div>
+          <select id="level">
+            <option value="easy">ゆるめ</option>
+            <option value="normal" selected>普通</option>
+            <option value="hard">難しい</option>
+          </select>
+        </div>
+        <div>
+          <div class="label">制限秒数</div>
+          <input id="limitSec" type="number" min="3" max="60" value="10" style="width:90px;">
+        </div>
+        <div>
+          <div class="label">音量</div>
+          <select id="volume">
+            <option value="0">0</option>
+            <option value="0.2">小</option>
+            <option value="0.5" selected>中</option>
+            <option value="0.9">大</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="divider"></div>
+
+      <div class="rouletteWrap">
+        <div style="width: 290px;">
+          <div class="pointer"></div>
+          <div class="roulette">
+            <div class="strip" id="strip"></div>
+          </div>
+          <div class="small" style="margin-top:6px;">
+            🎡 ルーレットは演出。止まったお題が本番！
+          </div>
+        </div>
+
+        <div style="min-width:260px; max-width: 520px;">
+          <div id="word"></div>
+          <div id="sub"></div>
+
+          <div class="row">
+            <button id="spinBtn">ルーレット回す！</button>
+            <button id="micBtn" class="secondary">🎙 音声で判定（自動）</button>
+            <button id="doneBtn" disabled>言い終わった！</button>
+          </div>
+
+          <div class="row">
+            <div id="timer">⏱ 0.0s</div>
+            <div class="pill" id="turnPill">ソロ</div>
+          </div>
+
+          <div id="result"></div>
+
+          <div class="divider"></div>
+
+          <div class="row" style="gap:8px;">
+            <input id="manualInput" type="text" placeholder="（音声が使えない時）ここに打って判定もOK" />
+            <button id="judgeTextBtn" class="secondary">🧠 文字で判定</button>
+          </div>
+
+          <div class="small">
+            ⚠️ 音声判定はブラウザ依存です（特にiPhone Safariは不安定なことあり）。動かない時は「文字で判定」を使ってね。
+          </div>
+
+          <div class="row" style="margin-top:10px;">
+            <button id="resetBtn" class="secondary">リセット</button>
+            <button id="copyBtn" class="secondary">🔗 結果コピー</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- RIGHT: STATS / RANKING -->
+    <div class="card">
+      <div class="stat">
+        <div>🏆 スコア：<span id="scoreText">0勝 0敗</span></div>
+        <div>🔥 コンボ：<span id="comboText">0</span>（ベスト <span id="bestComboText">0</span>）</div>
+      </div>
+      <div class="divider"></div>
+
+      <div class="row" style="justify-content:space-between;">
+        <div style="text-align:left;">
+          <div class="label">ランキング名（保存用）</div>
+          <input id="playerName" type="text" placeholder="例：べい" style="width:200px;">
+        </div>
+        <div style="text-align:left;">
+          <div class="label">保存</div>
+          <button id="saveRankBtn" class="secondary">ランキングに保存</button>
+        </div>
+      </div>
+
+      <div class="divider"></div>
+
+      <div class="row" style="justify-content:space-between;">
+        <div class="pill" id="rankModePill">ランキング（ソロ）</div>
+        <button id="clearRankBtn" class="secondary">ランキング削除</button>
+      </div>
+
+      <div style="margin-top:8px; text-align:left;">
+        <table>
+          <thead>
+            <tr>
+              <th>#</th>
+              <th>名前</th>
+              <th>勝</th>
+              <th>敗</th>
+              <th>ベストコンボ</th>
+              <th>最終更新</th>
+            </tr>
+          </thead>
+          <tbody id="rankBody"></tbody>
+        </table>
+      </div>
+
+      <div class="divider"></div>
+      <div class="small" style="text-align:left;">
+        ・ランキングはこの端末のブラウザに保存（localStorage）<br>
+        ・2人対戦のランキングも別で保存されます
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+/* =========================
+   Data / Settings
+========================= */
+const words = [
+  "生麦生米生卵",
+  "赤パジャマ青パジャマ黄パジャマ",
+  "隣の客はよく柿食う客だ",
+  "東京特許許可局",
+  "坊主が屏風に上手に坊主の絵を描いた",
+  "裏庭には二羽ニワトリがいる",
+  "この釘引き抜きにくい釘",
+  "青巻紙赤巻紙黄巻紙",
+  "老若男女",
+  "肩固かったから買った肩たたき機",
+  "魔術師手術中",
+  "新人シャンソン歌手新春シャンソンショー",
+  "隣の竹垣に竹立てかけた"
+];
+
+const LS_KEYS = {
+  solo: "hayakuchi_rank_solo_v1",
+  vs:   "hayakuchi_rank_vs_v1"
+};
+
+let state = {
+  currentWord: "",
+  spinning: false,
+  startTime: 0,
+  timerId: null,
+  wins: 0,
+  loses: 0,
+  combo: 0,
+  bestCombo: 0,
+  mode: "solo",         // solo | vs
+  turn: 0,              // 0 -> P1, 1 -> P2
+  vsScore: [
+    { wins: 0, loses: 0, combo: 0, bestCombo: 0 },
+    { wins: 0, loses: 0, combo: 0, bestCombo: 0 }
+  ],
+  lastRecognizedText: ""
+};
+
+/* =========================
+   Helpers
+========================= */
+const $ = (id) => document.getElementById(id);
+
+function clamp(n, a, b){ return Math.max(a, Math.min(b, n)); }
+function now(){ return performance.now(); }
+function fmtDate(d){
+  const pad = (x)=> String(x).padStart(2,"0");
+  return `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
+}
+
+function normalizeJa(s){
+  if(!s) return "";
+  // スペース・記号をある程度落として比較しやすく
+  return s
+    .replace(/\s+/g,"")
+    .replace(/[！!？?。、．，・「」『』（）\(\)\[\]【】]/g,"")
+    .trim();
+}
+
+/* Longest Common Subsequence length (character-based) */
+function lcsLen(a, b){
+  const A = [...a], B = [...b];
+  const n = A.length, m = B.length;
+  const dp = new Array(m+1).fill(0);
+  for(let i=1;i<=n;i++){
+    let prev = 0;
+    for(let j=1;j<=m;j++){
+      const tmp = dp[j];
+      if(A[i-1] === B[j-1]) dp[j] = prev + 1;
+      else dp[j] = Math.max(dp[j], dp[j-1]);
+      prev = tmp;
+    }
+  }
+  return dp[m];
+}
+
+function similarity(target, spoken){
+  const t = normalizeJa(target);
+  const s = normalizeJa(spoken);
+  if(!t || !s) return 0;
+  const l = lcsLen(t, s);
+  return l / t.length; // target基準
+}
+
+function levelThreshold(level){
+  // 一致度しきい値（高いほど厳しい）
+  if(level === "easy") return 0.55;
+  if(level === "hard") return 0.85;
+  return 0.70; // normal
+}
+
+function levelName(level){
+  if(level === "easy") return "ゆるめ";
+  if(level === "hard") return "難しい";
+  return "普通";
+}
+
+function modeName(mode){
+  return mode === "vs" ? "2人対戦" : "ソロ";
+}
+
+function currentPlayerLabel(){
+  if(state.mode !== "vs") return "ソロ";
+  return state.turn === 0 ? "P1" : "P2";
+}
+
+/* =========================
+   Sound (WebAudio beep)
+========================= */
+let audioCtx = null;
+function beep(freq=660, ms=90){
+  const vol = Number($("volume").value || "0.5");
+  if(vol <= 0) return;
+  try{
+    if(!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    const o = audioCtx.createOscillator();
+    const g = audioCtx.createGain();
+    o.frequency.value = freq;
+    o.type = "sine";
+    g.gain.value = vol * 0.08; // 控えめ
+    o.connect(g);
+    g.connect(audioCtx.destination);
+    o.start();
+    setTimeout(()=>{ o.stop(); }, ms);
+  }catch(e){
+    // 音が出せない環境は無視
+  }
+}
+function sfxSpin(){ beep(520,60); setTimeout(()=>beep(620,60),70); setTimeout(()=>beep(720,70),150); }
+function sfxStart(){ beep(880,100); }
+function sfxWin(){ beep(880,90); setTimeout(()=>beep(1170,120),110); }
+function sfxLose(){ beep(220,140); setTimeout(()=>beep(170,160),160); }
+function sfxTick(){ beep(740,35); }
+
+/* =========================
+   Timer
+========================= */
+function startTimer(){
+  state.startTime = now();
+  clearInterval(state.timerId);
+  state.timerId = setInterval(()=>{
+    const t = (now() - state.startTime)/1000;
+    $("timer").innerText = `⏱ ${t.toFixed(1)}s`;
+  }, 100);
+}
+function stopTimer(){
+  clearInterval(state.timerId);
+  state.timerId = null;
+  const t = (now() - state.startTime)/1000;
+  $("timer").innerText = `⏱ ${t.toFixed(1)}s`;
+  return t;
+}
+
+/* =========================
+   UI updates
+========================= */
+function setButtons({ spinDisabled, doneDisabled }){
+  $("spinBtn").disabled = spinDisabled;
+  $("doneBtn").disabled = doneDisabled;
+}
+function setWord(text){
+  $("word").innerText = text ? ("🗣 お題： " + text) : "";
+}
+function setSub(text){
+  $("sub").innerText = text || "";
+}
+function setResult(text){
+  $("result").innerText = text || "";
+}
+function updateStats(){
+  if(state.mode === "solo"){
+    $("scoreText").innerText = `${state.wins}勝 ${state.loses}敗`;
+    $("comboText").innerText = `${state.combo}`;
+    $("bestComboText").innerText = `${state.bestCombo}`;
+  }else{
+    const p = state.turn;
+    const s = state.vsScore[p];
+    const other = state.vsScore[1-p];
+    $("scoreText").innerText = `P1:${state.vsScore[0].wins}勝${state.vsScore[0].loses}敗 / P2:${state.vsScore[1].wins}勝${state.vsScore[1].loses}敗`;
+    $("comboText").innerText = `${s.combo}（今：${currentPlayerLabel()}）`;
+    $("bestComboText").innerText = `P1:${state.vsScore[0].bestCombo} / P2:${state.vsScore[1].bestCombo}`;
+  }
+  $("turnPill").innerText = currentPlayerLabel();
+  $("rankModePill").innerText = `ランキング（${modeName(state.mode)}）`;
+}
+
+/* =========================
+   Roulette (animation)
+========================= */
+function buildStrip(){
+  const strip = $("strip");
+  strip.innerHTML = "";
+  // ルーレットは複数周に見えるようにタイル多め
+  const tiles = [];
+  for(let r=0;r<5;r++){
+    for(const w of words) tiles.push(w);
+  }
+  tiles.forEach((w)=>{
+    const div = document.createElement("div");
+    div.className = "tile";
+    div.textContent = w;
+    strip.appendChild(div);
+  });
+  strip.style.transform = "translateX(0px)";
+}
+
+function pickWord(){
+  const idx = Math.floor(Math.random() * words.length);
+  return words[idx];
+}
+
+async function spinRouletteAndGetWord(){
+  if(state.spinning) return null;
+  state.spinning = true;
+  setResult("");
+  setSub("");
+  $("manualInput").value = "";
+  state.lastRecognizedText = "";
+
+  sfxSpin();
+
+  const strip = $("strip");
+  const tileW = 290;
+  const loops = 2 + Math.floor(Math.random()*2); // 2-3周
+  const stopIndex = Math.floor(Math.random()*words.length);
+
+  // stop index: strip内のどのタイル位置に止めるか
+  // words.lengthタイルのどれか + ループ分オフセット
+  const targetPosIndex = (loops * words.length) + stopIndex;
+  const targetX = -targetPosIndex * tileW;
+
+  // アニメ
+  strip.style.transition = "transform 1800ms cubic-bezier(.1,.9,.05,1)";
+  strip.style.transform = `translateX(${targetX}px)`;
+
+  // 回転中のピコピコ
+  let tickCount = 0;
+  const tickId = setInterval(()=>{
+    tickCount++;
+    if(tickCount % 2 === 0) sfxTick();
+  }, 120);
+
+  await new Promise(res=> setTimeout(res, 1850));
+  clearInterval(tickId);
+
+  // transitionリセット（次回のために位置を巻き戻す）
+  strip.style.transition = "none";
+  // 同じ表示位置のまま、最初のwords配列範囲に戻す（巨大に伸びるの防止）
+  const normalizedIndex = stopIndex; // 0..words.length-1
+  const normalizedX = -(normalizedIndex * tileW);
+  strip.style.transform = `translateX(${normalizedX}px)`;
+
+  const w = words[stopIndex];
+  state.spinning = false;
+  return w;
+}
+
+/* =========================
+   Judge core
+========================= */
+function startRound(word){
+  state.currentWord = word;
+  setWord(word);
+  setSub("スタート！読み切ったら「言い終わった！」（または音声判定）");
+  setButtons({ spinDisabled: true, doneDisabled: false });
+  sfxStart();
+  startTimer();
+  updateStats();
+}
+
+function finishRound(spokenText, by="manual"){
+  if(!state.currentWord) return;
+
+  const level = $("level").value;
+  const limit = clamp(Number($("limitSec").value || 10), 3, 60);
+  const elapsed = stopTimer();
+
+  const sim = similarity(state.currentWord, spokenText);
+  const th = levelThreshold(level);
+  const timeOK = elapsed <= limit;
+
+  // ルール：一致度 >= しきい値 AND 時間内 → クリア
+  // ただし easy は時間オーバーでも一致度が高ければギリ救済
+  let clear = (sim >= th) && timeOK;
+  if(level === "easy" && sim >= (th + 0.10)) clear = true;
+
+  // 更新（ソロ/VS）
+  let who = "solo";
+  if(state.mode === "solo"){
+    if(clear){
+      state.wins++; state.combo++; state.bestCombo = Math.max(state.bestCombo, state.combo);
+      sfxWin();
+    }else{
+      state.loses++; state.combo = 0;
+      sfxLose();
+    }
+  }else{
+    const p = state.turn;
+    const s = state.vsScore[p];
+    if(clear){
+      s.wins++; s.combo++; s.bestCombo = Math.max(s.bestCombo, s.combo);
+      sfxWin();
+    }else{
+      s.loses++; s.combo = 0;
+      sfxLose();
+    }
+    // ターン交代
+    state.turn = 1 - state.turn;
+  }
+
+  const simPct = Math.round(sim * 100);
+  const needPct = Math.round(th * 100);
+
+  const byLabel = (by === "speech") ? "🎙音声" : "⌨️文字";
+  const timeLabel = timeOK ? "✅時間内" : "⛔時間オーバー";
+  const res = clear ? "🎉 クリア！" : "❌ 失敗！";
+
+  setResult(res);
+  setSub(`${byLabel} / ${timeLabel} / 一致度 ${simPct}%（必要 ${needPct}%） / 記録 ${elapsed.toFixed(1)}秒 / レベル：${levelName(level)} / 次：${currentPlayerLabel()}`);
+
+  state.currentWord = "";
+  setButtons({ spinDisabled: false, doneDisabled: true });
+  updateStats();
+  renderRanking();
+}
+
+/* =========================
+   Speech Recognition (Web Speech API)
+========================= */
+let recognition = null;
+let recognizing = false;
+
+function setupSpeech(){
+  const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+  if(!SR) return false;
+
+  recognition = new SR();
+  recognition.lang = "ja-JP";
+  recognition.interimResults = true;
+  recognition.continuous = false;
+
+  recognition.onstart = ()=>{
+    recognizing = true;
+    $("micBtn").innerText = "🎙 聞き取り中…（停止）";
+    $("micBtn").classList.add("warn");
+    beep(990, 80);
+  };
+
+  recognition.onresult = (ev)=>{
+    let transcript = "";
+    for(let i=ev.resultIndex; i<ev.results.length; i++){
+      transcript += ev.results[i][0].transcript;
+    }
+    state.lastRecognizedText = transcript;
+    // 画面に表示（途中でもOK）
+    setSub(`🎙 認識中：${transcript}`);
+  };
+
+  recognition.onerror = (ev)=>{
+    // よくある: not-allowed / service-not-allowed / network
+    setSub(`⚠️ 音声判定エラー：${ev.error}（使えない時は「文字で判定」へ）`);
+  };
+
+  recognition.onend = ()=>{
+    recognizing = false;
+    $("micBtn").innerText = "🎙 音声で判定（自動）";
+    $("micBtn").classList.remove("warn");
+    beep(660, 80);
+
+    // 終了時点の認識文字があるなら、それで判定をかける
+    const spoken = state.lastRecognizedText;
+    if(state.currentWord && spoken && normalizeJa(spoken).length > 0){
+      finishRound(spoken, "speech");
+    }else{
+      // 何も取れなかった
+      if(state.currentWord){
+        setSub("⚠️ 音声が取れなかったかも。もう一回「音声で判定」か、下の入力で「文字で判定」してね。");
+      }
+    }
+  };
+
+  return true;
+}
+
+function toggleSpeech(){
+  if(!recognition){
+    const ok = setupSpeech();
+    if(!ok){
+      setSub("⚠️ このブラウザは音声判定に非対応。下の入力で「文字で判定」を使ってね。");
+      return;
+    }
+  }
+
+  // iOS等でAudioContextがユーザー操作後に解放される対策
+  try{
+    if(audioCtx && audioCtx.state === "suspended") audioCtx.resume();
+  }catch(e){}
+
+  if(!state.currentWord){
+    setSub("先に「ルーレット回す！」でお題を出してね。");
+    return;
+  }
+
+  if(recognizing){
+    recognition.stop();
+    return;
+  }
+  state.lastRecognizedText = "";
+  recognition.start();
+}
+
+/* =========================
+   Ranking (localStorage)
+========================= */
+function getRankKey(){
+  return state.mode === "vs" ? LS_KEYS.vs : LS_KEYS.solo;
+}
+
+function loadRanking(){
+  const key = getRankKey();
+  try{
+    const raw = localStorage.getItem(key);
+    return raw ? JSON.parse(raw) : [];
+  }catch(e){
+    return [];
+  }
+}
+
+function saveRankingData(list){
+  const key = getRankKey();
+  localStorage.setItem(key, JSON.stringify(list));
+}
+
+function renderRanking(){
+  const list = loadRanking()
+    .sort((a,b)=>{
+      // 主：勝ち、次：ベストコンボ、次：敗少
+      if(b.wins !== a.wins) return b.wins - a.wins;
+      if(b.bestCombo !== a.bestCombo) return b.bestCombo - a.bestCombo;
+      return a.loses - b.loses;
+    })
+    .slice(0, 10);
+
+  const body = $("rankBody");
+  body.innerHTML = "";
+  if(list.length === 0){
+    const tr = document.createElement("tr");
+    tr.innerHTML = `<td colspan="6">まだ記録なし（右上の「ランキングに保存」で追加）</td>`;
+    body.appendChild(tr);
+    return;
+  }
+
+  list.forEach((r, idx)=>{
+    const tr = document.createElement("tr");
+    tr.innerHTML = `
+      <td>${idx+1}</td>
+      <td>${escapeHtml(r.name)}</td>
+      <td>${r.wins}</td>
+      <td>${r.loses}</td>
+      <td>${r.bestCombo}</td>
+      <td>${escapeHtml(r.updatedAt)}</td>
+    `;
+    body.appendChild(tr);
+  });
+}
+
+function escapeHtml(s){
+  return String(s||"")
+    .replaceAll("&","&amp;")
+    .replaceAll("<","&lt;")
+    .replaceAll(">","&gt;")
+    .replaceAll('"',"&quot;")
+    .replaceAll("'","&#039;");
+}
+
+function saveToRanking(){
+  const name = ($("playerName").value || "").trim() || "名無し";
+  let wins=0, loses=0, bestCombo=0;
+
+  if(state.mode === "solo"){
+    wins = state.wins;
+    loses = state.loses;
+    bestCombo = state.bestCombo;
+  }else{
+    // VSは合計で保存（チーム戦っぽく）
+    wins = state.vsScore[0].wins + state.vsScore[1].wins;
+    loses = state.vsScore[0].loses + state.vsScore[1].loses;
+    bestCombo = Math.max(state.vsScore[0].bestCombo, state.vsScore[1].bestCombo);
+  }
+
+  const entry = { name, wins, loses, bestCombo, updatedAt: fmtDate(new Date()) };
+
+  const list = loadRanking();
+  // 同名があれば上書き（より良い方を残す感じ）
+  const i = list.findIndex(x=>x.name === name);
+  if(i >= 0){
+    const old = list[i];
+    list[i] = {
+      name,
+      wins: Math.max(old.wins, wins),
+      loses: Math.min(old.loses, loses),
+      bestCombo: Math.max(old.bestCombo, bestCombo),
+      updatedAt: entry.updatedAt
+    };
+  }else{
+    list.push(entry);
+  }
+  saveRankingData(list);
+  renderRanking();
+  setSub(`✅ ランキング保存：${name}（${modeName(state.mode)}）`);
+  beep(1040, 120);
+}
+
+function clearRanking(){
+  const key = getRankKey();
+  localStorage.removeItem(key);
+  renderRanking();
+  setSub("🗑 ランキングを削除しました");
+  beep(300, 120);
+}
+
+/* =========================
+   Reset / Copy
+========================= */
+function resetGame(){
+  state.currentWord = "";
+  state.spinning = false;
+  clearInterval(state.timerId); state.timerId = null;
+  $("timer").innerText = "⏱ 0.0s";
+  setWord("");
+  setSub("");
+  setResult("");
+  $("manualInput").value = "";
+  state.lastRecognizedText = "";
+  setButtons({ spinDisabled: false, doneDisabled: true });
+
+  if(state.mode === "solo"){
+    state.wins = 0; state.loses = 0; state.combo = 0; state.bestCombo = 0;
+  }else{
+    state.turn = 0;
+    state.vsScore = [
+      { wins: 0, loses: 0, combo: 0, bestCombo: 0 },
+      { wins: 0, loses: 0, combo: 0, bestCombo: 0 }
+    ];
+  }
+  updateStats();
+  renderRanking();
+  beep(520, 100);
+}
+
+async function copyResult(){
+  const level = $("level").value;
+  const limit = clamp(Number($("limitSec").value || 10), 3, 60);
+
+  let text = "";
+  if(state.mode === "solo"){
+    text =
+`🎯AIルーレット早口バトル
+モード: ソロ
+レベル: ${levelName(level)} / 制限: ${limit}s
+スコア: ${state.wins}勝 ${state.loses}敗
+ベストコンボ: ${state.bestCombo}`;
+  }else{
+    text =
+`🎯AIルーレット早口バトル
+モード: 2人対戦
+レベル: ${levelName(level)} / 制限: ${limit}s
+P1: ${state.vsScore[0].wins}勝${state.vsScore[0].loses}敗 / ベストコンボ:${state.vsScore[0].bestCombo}
+P2: ${state.vsScore[1].wins}勝${state.vsScore[1].loses}敗 / ベストコンボ:${state.vsScore[1].bestCombo}`;
+  }
+
+  try{
+    await navigator.clipboard.writeText(text);
+    setSub("✅ 結果をコピーした！LINEとかに貼れるよ");
+    beep(1200, 120);
+  }catch(e){
+    // fallback
+    prompt("コピーできない場合はこれを長押しコピーしてね👇", text);
+  }
+}
+
+/* =========================
+   Events
+========================= */
+$("spinBtn").addEventListener("click", async ()=>{
+  const w = await spinRouletteAndGetWord();
+  if(!w) return;
+  startRound(w);
+});
+
+$("doneBtn").addEventListener("click", ()=>{
+  if(!state.currentWord) return;
+  // 音声認識が走っていたら止める（onendで判定される）
+  if(recognizing && recognition) {
+    recognition.stop();
+    return;
+  }
+  // 文字入力があるならそれを優先、なければ「未入力」で失敗になりやすい
+  const typed = $("manualInput").value.trim();
+  const spoken = typed || "（未入力）";
+  finishRound(spoken, "manual");
+});
+
+$("judgeTextBtn").addEventListener("click", ()=>{
+  if(!state.currentWord){
+    setSub("先に「ルーレット回す！」でお題を出してね。");
+    return;
+  }
+  const typed = $("manualInput").value.trim();
+  if(!typed){
+    setSub("下の入力欄に、言った内容（または正しく読めた文）を入れてから押してね。");
+    return;
+  }
+  finishRound(typed, "manual");
+});
+
+$("micBtn").addEventListener("click", toggleSpeech);
+
+$("resetBtn").addEventListener("click", resetGame);
+$("copyBtn").addEventListener("click", copyResult);
+$("saveRankBtn").addEventListener("click", saveToRanking);
+$("clearRankBtn").addEventListener("click", clearRanking);
+
+$("mode").addEventListener("change", ()=>{
+  state.mode = $("mode").value;
+  // モード切替時は見た目とランキングを更新（スコアはそのまま残す）
+  $("turnPill").innerText = currentPlayerLabel();
+  updateStats();
+  renderRanking();
+  setSub(`🔁 モード切替：${modeName(state.mode)}（必要ならリセット推奨）`);
+  beep(760, 90);
+});
+
+$("level").addEventListener("change", ()=>beep(840, 80));
+
+/* =========================
+   Init
+========================= */
+buildStrip();
+updateStats();
+renderRanking();
+setButtons({ spinDisabled: false, doneDisabled: true });
+setSub("ルーレットを回してスタート！音声が無理なら文字入力で判定してね。");
+</script>
+</body>
+</html>
